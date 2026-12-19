@@ -1,0 +1,35 @@
+services:
+  agent:
+    build: .
+    image: personal-agent:1.0.0
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_ORIGIN: "https://${PUBLIC_HOST:?Set PUBLIC_HOST in .env}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 1536m
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      PUBLIC_HOST: "${PUBLIC_HOST:?Set PUBLIC_HOST in .env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      agent:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  caddy_data:
+  caddy_config:
