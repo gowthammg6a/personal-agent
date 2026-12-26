@@ -74,7 +74,10 @@ export default function useDesk({client,profile,status},s,collapse,field) {
     if(!callback||!status.desk_ready)return
     sessionStorage.removeItem('pa-google')
     const {state,code}=JSON.parse(callback)
+    const expected=sessionStorage.getItem('pa-google-state')
+    sessionStorage.removeItem('pa-google-state')
     if(!code){warn('Google connection cancelled.');return}
+    if(status.hosted&&(!state||state!==expected)){warn('Restart Google connection in this tab.');return}
     run(async()=>{const res=await api('/oauth',{state,code});s.toast('Connected '+res.provider);reload()})
   },[status.desk_ready])
   useEffect(()=>{
@@ -87,10 +90,10 @@ export default function useDesk({client,profile,status},s,collapse,field) {
     return review('record',{kind,id:row?.id,stamp:row?.updated_at,fields,delete:remove})
   }
   function decide(approve){
-    const {ticket,hash,plan}=modal
+    const {ticket,hash,plan,proof}=modal
     run(async()=>{
       show(null)
-      const res=await api('/decision',{ticket,hash,approve})
+      const res=await api('/decision',{ticket,hash,approve,proof})
       reload()
       if(res.account_deleted){await client.auth.signOut({scope:'local'});location.replace('/');return}
       if(!approve){s.toast('Action cancelled');return}
@@ -113,7 +116,10 @@ export default function useDesk({client,profile,status},s,collapse,field) {
   }
   function save(name,data,type){saveFile(name,data,type)}
   function connect(provider){
-    run(async()=>{const res=await api('/connect',{provider});if(res.url)location.assign(res.url);else reload()})
+    run(async()=>{const res=await api('/connect',{provider});if(res.url){
+      sessionStorage.setItem('pa-google-state',new URL(res.url).searchParams.get('state'))
+      location.assign(res.url)
+    }else reload()})
   }
   return {page,data,modal,busy,error,loading,prefs,active,inbox,unread,show,warn,go,run,review,decide,form,record,
     api,reload,ask,save,connect}

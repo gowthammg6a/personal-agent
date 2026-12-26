@@ -30,6 +30,11 @@ class RequestGuard:
         limit = 4_400_000 if path == "/api/chats/stream" else 4096
         if path.startswith("/api/desk/"):
             limit = 10_485_760 if path == "/api/desk/upload" else 100_000
+            if request.app.state.config.vercel:
+                if path == "/api/desk/upload":
+                    limit = 4 * 1024 * 1024
+                elif path == "/api/desk/decision":
+                    limit = 150_000
         if request.url.path.startswith("/api/") and not self.allowed(peer, monotonic()):
             response = JSONResponse({"detail": "Too many requests. Retry in a minute."},
                                     429, headers={"Retry-After": "60"})

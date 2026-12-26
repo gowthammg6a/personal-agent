@@ -31,6 +31,7 @@ class Decision(Payload):
     ticket: UUID
     hash: str=Field(pattern=r"^[0-9a-f]{64}$")
     approve: bool=Field(strict=True)
+    proof: str | None=Field(default=None,max_length=145000)
 
 
 class Connection(Payload):
@@ -56,7 +57,7 @@ async def desk(account: Account,kinds: str=Query("user_settings,connected_apps,n
     requested=list(dict.fromkeys(kinds.split(",")))
     if not set(requested).issubset(KINDS): raise HTTPException(422,"Unknown view.")
     data=await board(db,token,requested)
-    return {**data,"google_ready":db.config.google_ready,"admin_ready":bool(db.config.supabase_service_role_key.get_secret_value()),
+    return {**data,"hosted":db.config.vercel,"upload_mib":4 if db.config.vercel else 10,"google_ready":db.config.google_ready,"admin_ready":bool(db.config.supabase_service_role_key.get_secret_value()),
             "web_search":"Tavily" if db.config.tavily_api_key.get_secret_value() else "Wikipedia only"}
 
 
@@ -67,7 +68,7 @@ async def review(data: Proposal,account: Account):
 
 @router.post("/decision")
 async def decision(data: Decision,account: Account):
-    return await decide(*account,str(data.ticket),data.hash,data.approve)
+    return await decide(*account,str(data.ticket),data.hash,data.approve,data.proof)
 
 
 @router.post("/connect")

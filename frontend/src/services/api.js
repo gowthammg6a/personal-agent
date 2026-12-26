@@ -8,7 +8,9 @@ export async function api(path, {token, data, signal, text = false} = {}) {
   })
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
-    throw new Error(payload?.detail || 'Cannot reach FastAPI. Start the Python server and check again.')
+    const error = new Error(payload?.detail || 'API request failed (HTTP ' + response.status + ').')
+    error.status = response.status
+    throw error
   }
   return text ? response.text() : response.json()
 }

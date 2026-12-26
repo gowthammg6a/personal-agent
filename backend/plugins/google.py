@@ -15,6 +15,7 @@ from fastapi import HTTPException
 import httpx
 from backend.tools.catalog import clean, IST
 from backend.services.documents import parse, MIME
+from backend.services import hosted
 
 ROOT="https://www.googleapis.com/auth/"
 SCOPES={"gmail":[ROOT+"gmail.readonly",ROOT+"gmail.compose"],
@@ -87,7 +88,10 @@ def authorize(config,uid,provider):
         if val[0]<now or (val[1]==uid and val[2]==provider): states.pop(key)
     if len(states)>2048: raise HTTPException(429,"Wait for a previous sign-in to finish.")
     state=secrets.token_urlsafe(32); verifier=secrets.token_urlsafe(56)
-    states[state]=(now+600,uid,provider,verifier)
+    if config.vercel:
+        state=hosted.seal(config,uid,"google",[provider,verifier])
+    else:
+        states[state]=(now+600,uid,provider,verifier)
     return "https://accounts.google.com/o/oauth2/v2/auth?"+urlencode({
       "client_id":config.google_client_id,"redirect_uri":config.app_origin+"/google/callback","response_type":"code",
       "access_type":"offline","prompt":"consent select_account","state":state,"scope":" ".join(SCOPES[provider]),
@@ -95,11 +99,16 @@ def authorize(config,uid,provider):
 
 
 async def exchange(db,uid,state,code):
-    data=states.get(state)
-    if not data or data[1]!=uid or data[0]<monotonic():
-        raise HTTPException(403,"The Google link has expired or belongs to another account.")
-    _,_,provider,verifier=states.pop(state)
     c=db.config
+    if c.vercel:
+        if not c.google_ready:
+            raise HTTPException(503,"Check the Google settings.")
+        provider,verifier=hosted.unseal(c,uid,"google",state,600)
+    else:
+        data=states.get(state)
+        if not data or data[1]!=uid or data[0]<monotonic():
+            raise HTTPException(403,"The Google link has expired or belongs to another account.")
+        _,_,provider,verifier=states.pop(state)
     body=await request(db,"POST",TOKEN,data={"client_id":c.google_client_id,"client_secret":c.google_client_secret.get_secret_value(),
         "redirect_uri":c.app_origin+"/google/callback","code":code,"code_verifier":verifier,"grant_type":"authorization_code"})
     if not body.get("refresh_token") or not set(SCOPES[provider]).issubset(body.get("scope","").split()):

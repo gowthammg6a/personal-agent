@@ -20,6 +20,7 @@ class Settings(BaseSettings):
         env_file=ROOT / ".env", env_file_encoding="utf-8-sig", extra="ignore",
         hide_input_in_errors=True, str_strip_whitespace=True,
     )
+    vercel: bool = False
     app_env: Literal["development", "test", "production"] = "development"
     app_timezone: str = "Asia/Kolkata"
     app_origin: str = "http://127.0.0.1:8000"

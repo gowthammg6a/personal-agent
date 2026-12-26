@@ -182,6 +182,7 @@ function Study({d}){
 }
 
 function Documents({d}){
+  const limit=d.data.upload_mib||10
   const [ids,set]=useState([])
   const [q,write]=useState('')
   const input=useRef()
@@ -191,7 +192,7 @@ function Documents({d}){
   function upload(e){
     const f=e.target.files[0];e.target.value=''
     if(!f)return
-    if(!f.size||f.size>10485760){d.warn('Choose a non-empty file under 10 MiB.');return}
+    if(!f.size||f.size>limit*1024*1024){d.warn('Choose a non-empty file up to '+limit+' MiB.');return}
     d.run(async()=>{
       try{await d.api('/upload?name='+encodeURIComponent(f.name),f)}
       finally{d.reload()}
@@ -199,7 +200,7 @@ function Documents({d}){
   }
   return <>
     <section className="surface">
-      <div className="line main-actions"><div className="grow"><h3>Private files</h3><p>PDF, DOCX, TXT, CSV, PNG or JPG · 10 MiB each</p></div>
+      <div className="line main-actions"><div className="grow"><h3>Private files</h3><p>PDF, DOCX, TXT, CSV, PNG or JPG · {limit} MiB each</p></div>
         <input hidden type="file" accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg" ref={input} onChange={upload}/>
         <button className="primary compact" disabled={d.busy} onClick={()=>input.current.click()}><Upload size={16}/>Upload to Supabase</button>
       </div>
@@ -247,7 +248,7 @@ function Plugins({d}){
         <div className="line plugin-button">
           {active?<button className="textbtn" onClick={()=>d.review('disconnect',{provider:id})}>Disconnect</button>:
           ready?<button className="secondary compact" onClick={()=>d.connect(id)}>Connect <ChevronRight size={15}/></button>:
-          <button className="textbtn" onClick={()=>d.show({type:'result',name:'Google setup',result:{guide:'Open docs/INTEGRATIONS.md in your extracted project. Set the server-only OAuth client, admin key and encryption key. Restart the app.',redirect:location.origin+'/google/callback'}})}>View setup <ArrowRight size={14}/></button>}
+          <button className="textbtn" onClick={()=>d.show({type:'result',name:'Google setup',result:{guide:d.data.hosted?'Open docs/VERCEL.md and configure the Google keys in Vercel, then redeploy.':'Open docs/INTEGRATIONS.md in your extracted project. Set the server-only OAuth client, admin key and encryption key. Restart the app.',redirect:location.origin+'/google/callback'}})}>View setup <ArrowRight size={14}/></button>}
         </div>
       </section>
     })}</div>

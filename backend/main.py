@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 import httpx
@@ -34,6 +35,18 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
                   docs_url="/docs" if dev else None, redoc_url=None,
                   openapi_url="/openapi.json" if dev else None)
     app.state.config = config
+    # Some ASGI hosts send HTTP requests without a lifespan startup event.
+    # Initialize once on first use in that case, before yielding to another request.
+    if config.vercel:
+        @app.middleware("http")
+        async def hosted_startup(request, call_next):
+            if not hasattr(app.state, "db"):
+                client = httpx.AsyncClient(
+                    timeout=7, follow_redirects=False, transport=transport, trust_env=False
+                )
+                app.state.db = Supabase(config, client)
+                app.state.streams = Streams()
+            return await call_next(request)
     app.middleware("http")(RequestGuard())
     app.add_middleware(CORSMiddleware, allow_origins=[config.app_origin],
                        allow_methods=["GET", "PATCH", "POST"], allow_headers=["Content-Type", "Authorization"])
@@ -61,4 +74,6 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
     return app
 
 
-app = create_app()
+# The hosted entrypoint supplies its own production settings.
+if os.getenv("VERCEL") != "1":
+    app = create_app()

@@ -1,4 +1,4 @@
-"""Proposal, review and execution. One worker owns the short-lived approval cache."""
+"""Proposal, review and execution. Local cache or encrypted hosted reviews with a database claim."""
 import asyncio
 import hashlib
 import json
@@ -11,7 +11,7 @@ import re
 from fastapi import HTTPException
 from backend.tools.catalog import ROW, TOOL, CREATE, PROVIDER, PLUGIN, KINDS, IST, validate, clean, declarations
 from backend.plugins import google, information
-from backend.services import documents
+from backend.services import documents, hosted
 
 pending={}
 
@@ -165,9 +165,13 @@ async def propose(db,token,uid,name,args,manual=False):
         raise HTTPException(429,"Too many pending reviews. Wait a few minutes.")
     plan=await normalize(db,token,uid,name,args,manual)
     tid=str(uuid4())
+    result={"ticket":tid,"hash":digest(plan),"plan":plan,"expires_in":300}
+    if db.config.vercel:
+        result["proof"]=hosted.seal(db.config,uid,"review:"+tid,plan)
     if not await audit(db,token,tid,plan,"proposed"): raise HTTPException(502,"Unable to register action.")
-    pending[tid]=(now+300,uid,plan,digest(plan))
-    return {"ticket":tid,"hash":digest(plan),"plan":plan,"expires_in":300}
+    if not db.config.vercel:
+        pending[tid]=(now+300,uid,plan,result["hash"])
+    return result
 
 
 def totals(data,month):
@@ -231,11 +235,17 @@ async def execute(db,token,uid,plan):
     raise HTTPException(422,"Unsupported operation.")
 
 
-async def decide(db,token,uid,tid,expected,approve):
-    record=pending.get(tid)
-    if not record or record[1]!=uid or record[0]<=monotonic() or record[3]!=expected or digest(record[2])!=expected:
-        raise HTTPException(409,"Review expired, changed or already used. Request a fresh review.")
-    plan=pending.pop(tid)[2]
+async def decide(db,token,uid,tid,expected,approve,proof=None):
+    if db.config.vercel:
+        plan=hosted.unseal(db.config,uid,"review:"+tid,proof,300)
+        if digest(plan)!=expected:
+            raise HTTPException(409,"Review changed. Request a fresh review.")
+    else:
+        record=pending.get(tid)
+        if not record or record[1]!=uid or record[0]<=monotonic() or record[3]!=expected or digest(record[2])!=expected:
+            raise HTTPException(409,"Review expired, changed or already used. Request a fresh review.")
+        plan=pending.pop(tid)[2]
+    # pa_audit atomically claims a still-proposed, unexpired action before any side effect.
     if not await audit(db,token,tid,plan,"running" if approve else "denied"):
         raise HTTPException(409,"Review expired or already completed.")
     if not approve: return {"cancelled":True}

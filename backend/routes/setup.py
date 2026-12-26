@@ -15,7 +15,10 @@ async def health():
 @router.get("/setup")
 async def setup(request: Request):
     """Check email Auth settings and the installed schema version independently."""
-    return await request.app.state.db.setup()
+    result = await request.app.state.db.setup()
+    if request.app.state.config.vercel:
+        result["hosted"] = True
+    return result
 
 
 @router.get("/config")

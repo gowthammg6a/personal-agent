@@ -77,7 +77,7 @@ function App() {
           <Account frame={frame} back={()=>screen(false)} status={status} light={light} toggle={()=>toggle(x=>!x)} guide={()=>open(true)}/>
         </Suspense>
       : frame(<Setup status={status} check={check} guide={()=>open(true)} next={()=>screen(true)}/>)}
-    {guide&&<Guide complete={status.desk_ready} close={()=>open(false)} upgraded={status.chat_ready} configured={status.schema?.state==='ready'}/> }
+    {guide&&<Guide hosted={status.hosted} issue={!isLocal && !status.online && status.issue} missing={status.configuration_required} complete={status.desk_ready} close={()=>open(false)} upgraded={status.chat_ready} configured={status.schema?.state==='ready'}/> }
   </MotionConfig>
 }
 
